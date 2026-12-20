@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>arba · Verify the code / تحقق من الكود</title>
+<style>
+  :root{--ink:#0f1f1d;--muted:#5b6d69;--line:#e1e8e6;--bg:#f3f6f5;--ok:#0b7a6d;--bad:#d93a3f}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+  main{max-width:640px;margin:0 auto;padding:20px 16px 60px}
+  h1{font-size:1.4rem;margin:.4em 0}
+  .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
+  input{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;font-size:1rem;direction:ltr}
+  button{padding:12px 18px;border:0;border-radius:99px;background:var(--ok);color:#fff;font-size:1rem;font-weight:600;cursor:pointer;margin-top:10px}
+  .muted{color:var(--muted);font-size:.92rem}
+  .row{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-family:ui-monospace,Menlo,monospace;font-size:.85rem;direction:ltr}
+  .row b{margin-inline-start:auto}
+  .ok{color:var(--ok)}.bad{color:var(--bad)}
+  .verdict{font-size:1.15rem;font-weight:700;padding:14px;border-radius:12px;margin-top:14px}
+  .verdict.ok{background:#e0f3f0}.verdict.bad{background:#fdeaea}
+  details{margin-top:10px}summary{cursor:pointer}
+  [lang=en]{direction:ltr;text-align:left}
+</style>
+</head>
+<body>
+<main>
+  <h1>تحقق من كود الموقع</h1>
+  <p class="muted" lang="en">Check that a site is running exactly the audited public code.</p>
+
+  <div class="card">
+    <label for="site"><b>عنوان الموقع</b> <span class="muted" lang="en">Site address</span></label>
+    <input id="site" placeholder="https://your-site.example/" inputmode="url" autocomplete="off">
+    <details>
+      <summary class="muted">خيارات متقدمة / Advanced</summary>
+      <p class="muted">قائمة البصمات المرجعية (افتراضياً: هذه الصفحة). يمكنك وضع رابط نسخة منسوخة (Mirror) عند طرف مستقل.<br><span lang="en">Reference fingerprint list (default: this repository). Use a copy kept by an independent party if you want.</span></p>
+      <input id="ref" placeholder="integrity.json">
+    </details>
+    <button id="go">تحقق / Verify</button>
+  </div>
+
+  <div id="out" hidden>
+    <div id="verdict" class="verdict"></div>
+    <div class="card" id="rows"></div>
+    <p class="muted" id="ver"></p>
+  </div>
+
+  <div class="card muted">
+    <p><b>ماذا يفحص هذا؟</b> يحمّل كل ملف JavaScript يعمل في الموقع، ويحسب بصمته SHA-256 في متصفحك، ويقارنها بالقائمة العامة. ويفحص أيضاً صفحة الدخول للتأكد من عدم وجود أي سكربت مضمّن، وأن سياسة الأمان (CSP) لا تسمح إلا بملفات الموقع.</p>
+    <p lang="en"><b>What does it check?</b> It downloads every script the site runs, hashes it in your browser and compares it with the public list. It also checks the login page has no inline script and that the CSP only allows the site's own files.</p>
+    <p><b>حدود الفحص:</b> يثبت أن الكود الذي تعرضه الصفحة العامة للجميع مطابق. لا يستطيع إثبات أن الخادم لا يقدّم كوداً مختلفاً لشخص بعينه. لذلك يُنصح بتكرار الفحص من أجهزة وشبكات مختلفة، وبمقارنة البصمات مع نسخة عند طرف مستقل.</p>
+    <p lang="en"><b>Limits:</b> it proves the code served publicly matches. It cannot prove a server never serves different code to one specific person, so repeat the check from other devices and networks, and compare with a copy held by an independent party.</p>
+  </div>
+</main>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  var q = new URLSearchParams(location.search);
+  if (q.get('site')) $('site').value = q.get('site');
+  function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
+  function row(name, ok, note) {
+    var d = document.createElement('div'); d.className = 'row';
+    d.innerHTML = '<span></span><b class="' + (ok ? 'ok' : 'bad') + '">' + (ok ? 'OK' : (note || 'MISMATCH')) + '</b>';
+    d.firstChild.textContent = name; $('rows').appendChild(d); return ok;
+  }
+  $('go').onclick = function () {
+    var site = $('site').value.trim();
+    if (!/^https:\/\//i.test(site)) { alert('https:// required'); return; }
+    if (site.slice(-1) !== '/') site += '/';
+    $('out').hidden = false; $('rows').innerHTML = ''; $('verdict').className = 'verdict'; $('verdict').textContent = '...'; $('ver').textContent = '';
+    fetch($('ref').value.trim() || 'integrity.json', {cache: 'no-store'}).then(function (r) { if (!r.ok) throw new Error('reference list'); return r.json(); }).then(function (ref) {
+      $('ver').textContent = 'Reference version: ' + (ref.version || '?');
+      var names = Object.keys(ref.files || {});
+      var checks = names.map(function (n) {
+        return fetch(site + n, {cache: 'no-store', credentials: 'omit'}).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); })
+          .then(function (b) { return crypto.subtle.digest('SHA-256', b); })
+          .then(function (d) { return row(n, hex(d) === ref.files[n]); }, function () { return row(n, false, 'UNREACHABLE'); });
+      });
+      // page check: no inline script, no inline handlers, strict CSP
+      checks.push(fetch(site + 'login.php', {cache: 'no-store', credentials: 'omit'}).then(function (r) {
+        var csp = r.headers.get('Content-Security-Policy') || '';
+        return r.text().then(function (html) {
+          var doc = new DOMParser().parseFromString(html, 'text/html'), inline = 0, handlers = 0;
+          doc.querySelectorAll('script').forEach(function (s) { if (!s.src && !/json/.test(s.type || '')) inline++; });
+          doc.querySelectorAll('*').forEach(function (el) { Array.prototype.forEach.call(el.attributes, function (a) { if (/^on/i.test(a.name)) handlers++; }); });
+          var m = /script-src([^;]*)/.exec(csp), sp = m ? m[1] : '';
+          var strict = !!m && /'self'/.test(sp) && !/unsafe-inline|unsafe-eval|\*|https?:/.test(sp);
+          return [row('login page: no inline scripts', inline === 0 && handlers === 0), row('CSP script-src: own files only', strict, csp ? 'WEAK' : 'NO CSP')];
+        });
+      }, function () { return [row('login page', false, 'UNREACHABLE')]; }));
+      return Promise.all(checks);
+    }).then(function (res) {
+      var all = [].concat.apply([], res), ok = all.length > 0 && all.every(Boolean), v = $('verdict');
+      v.className = 'verdict ' + (ok ? 'ok' : 'bad');
+      v.textContent = ok ? '✓ الكود مطابق للنسخة العامة / Code matches the public version' : '✗ تحذير: الكود لا يطابق / WARNING: code does NOT match';
+    }).catch(function (e) { $('verdict').className = 'verdict bad'; $('verdict').textContent = 'Error: ' + e.message; });
+  };
+})();
+</script>
+</body>
+</html>

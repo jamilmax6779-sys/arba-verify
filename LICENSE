@@ -1,0 +1,9 @@
+Source-available for inspection (not open source)
+
+Copyright (c) [YOUR NAME]. All rights reserved.
+
+The files in site/ are the browser-side code of the arba website, published so that anyone can read,
+audit and verify them, and run the verifier page against a live site.
+No other right is granted: you may not copy, modify, redistribute or use this code in another product
+without written permission from the copyright holder.
+(Replace [YOUR NAME] and adjust this text as you wish before publishing.)
